@@ -41,16 +41,13 @@ toc::[]
 
 [source,bash]
 ----
-# 1. 后端（默认 127.0.0.1:8787）
-cd backend
-cp .env.example .env   # 填入 ANTHROPIC_API_KEY 与 Bluesky 凭据
-cargo run
-
-# 2. 前端（默认 http://localhost:5173，/api 代理到后端）
-cd frontend
-bun install
-bun run dev
+cp backend/.env.example backend/.env   # 填入 ANTHROPIC_API_KEY 与 Bluesky 凭据
+make install   # 安装前端依赖
+make dev       # 同时启动后端 (127.0.0.1:8787) 与前端 (localhost:5173)
 ----
+
+也可分开跑：`make backend` / `make frontend`。全部目标见 `make help`
+（`build`、`check`、`fmt`、`clean`、`reset-db` 等）。
 
 == 使用流程
 
