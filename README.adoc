@@ -1,0 +1,91 @@
+= AI 预测研究引擎（Prediction Research Engine）
+:toc: macro
+:toc-title: 目录
+:icons: font
+:source-highlighter: highlight.js
+
+基于 Polymarket 生态的预测市场「研究层」—— *AI 做信息处理，人做判断*。
+对应研究计划的五层流水线，Phase 0 最小可运行系统。
+
+toc::[]
+
+== 五层流水线
+
+[cols="1,4",options="header"]
+|===
+|层 |实现
+
+|① 数据源层
+|Polymarket Gamma API（赔率 / 成交量 / 结算）+ Bluesky 社交信号流，每条数据强制 `source` + `fetched_at`
+
+|② 采集与清洗
+|全市场抓取 → 垂类关键词整词过滤（默认 AI / 科技）→ SQLite 入库
+
+|③ AI 分析层
+|Claude 独立概率定价（不看市场价），输出概率 + 置信度 + 带来源证据链 + 关键不确定性；偏差扫描按 \|AI−市场\| × 置信度排序
+
+|④ 判断工作台
+|人工审阅：下注 / 放弃 / 改判，*理由强制记录*（不填不放行），带时间戳与 AI 估计关联
+
+|⑤ 执行与账本
+|结算回流 + 决策日志回放 + 校准库（Brier、命中率、校准曲线、AI vs 市场 vs 人）
+|===
+
+== 技术栈
+
+* *后端* Rust：axum + sqlx(SQLite) + reqwest；AI 定价直连 Anthropic Messages API
+  （adaptive thinking + 结构化输出 + 可选 web search）
+* *前端* Vue 3 + Vite + vue-router，用 *Bun* 安装/运行；透明毛玻璃风格
+
+== 运行
+
+[source,bash]
+----
+# 1. 后端（默认 127.0.0.1:8787）
+cd backend
+cp .env.example .env   # 填入 ANTHROPIC_API_KEY 与 Bluesky 凭据
+cargo run
+
+# 2. 前端（默认 http://localhost:5173，/api 代理到后端）
+cd frontend
+bun install
+bun run dev
+----
+
+== 使用流程
+
+. 首页点「同步市场数据」抓取 Polymarket（按成交量前 N）
+. 切到「全部市场 · 只看垂类」，挑一个信息密度高的市场进详情页
+. 点「运行 AI 定价」—— AI 独立建立基准率、检索证据、给出 P / 置信度 / 证据链
+. 查看「Bluesky 信号」面板的实时社交讨论（关键词自动提取，可手动调整）
+. 回到「偏差扫描」看 AI vs 市场的偏差排序
+. 在详情页「判断工作台」记录判断（下注 / 放弃 / 改判 + 强制理由）
+. 市场结算后在「判断日志」点「同步结算结果」，「校准库」查看
+  Brier / 命中率 / 校准曲线，以及人的判断相对 AI 裸输出的增益
+
+== API 一览
+
+[cols="1,3,3",options="header"]
+|===
+|方法 |路径 |说明
+
+|POST |`/api/sync?limit=300` |①② 抓取并入库市场
+|GET |`/api/markets?vertical=true&q=` |市场列表（含最新 AI 估计）
+|GET |`/api/markets/{id}` |市场详情（估计 / 判断 / 结算）
+|POST |`/api/markets/{id}/analyze` |③ AI 独立定价
+|GET |`/api/scan` |偏差扫描（\|edge\| × confidence 排序）
+|GET |`/api/bluesky/search?q=&sort=latest\|top` |① Bluesky 相关讨论搜索
+|POST / GET |`/api/judgments` |④ 记录 / 列出判断
+|POST |`/api/resolutions/sync` |⑤ 结算回流
+|GET |`/api/calibration` |校准库指标
+|===
+
+== 环境变量（backend/.env）
+
+见 link:backend/.env.example[backend/.env.example]。要点：
+
+* `ANTHROPIC_API_KEY` —— AI 定价必需
+* `BLUESKY_IDENTIFIER` / `BLUESKY_APP_PASSWORD` —— Bluesky 信号搜索必需
+  （searchPosts 需登录；App Password 在 Bluesky 设置 → App Passwords 生成）
+* `AI_WEB_SEARCH=0` —— 关闭定价时的联网检索
+* `VERTICAL_KEYWORDS` —— 自定义垂类关键词（整词匹配，短语按子串）
